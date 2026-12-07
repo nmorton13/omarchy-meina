@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
-import "../FrankAdapter.js" as Adapter
+import "../MeinaAdapter.js" as Adapter
 
 TestCase {
-  name: "FrankAdapterNotes"
+  name: "MeinaAdapterNotes"
   when: true
   function entry(id, type, project, createdAt) {
     return { id: id, type: type, status: "open", text: "synthetic " + type + " " + id,
@@ -41,7 +41,7 @@ TestCase {
     var r = notes("project:edward", output({ entries: [
       entry(10, "note", "edward", "2026-01-01T00:00:00Z"),
       entry(11, "note", "edward", "2026-02-01T00:00:00Z")], truncated: false }))
-    compare(r.argv.join(" "), "frank-cloud-post.sh list --type note --project edward --limit 50")
+    compare(r.argv.join(" "), "meina-overlay.sh notes --project edward")
     verify(r.result.ok)
     compare(r.result.notes.map(function (n) { return n.id }).join(","), "11,10") // newest first
     // Cached for this summon: no second helper call.
@@ -61,7 +61,7 @@ TestCase {
   function test_unassignedFiltersClientSide() {
     var r = notes("unassigned", output({ entries: [
       entry(20, "note", null), entry(21, "note", "edward")], truncated: true }))
-    compare(r.argv.join(" "), "frank-cloud-post.sh list --type note --limit 50")
+    compare(r.argv.join(" "), "meina-overlay.sh notes")
     compare(r.result.notes.length, 1)
     compare(r.result.notes[0].id, "20")
     compare(r.result.truncated, true)
@@ -76,7 +76,7 @@ TestCase {
       verify(!notes("project:edward", bad[i]).result.ok)
     }
     Adapter.resetGuard()
-    compare(notes("project:edward", null).result.category, "helper HTTPS guard not verified")
+    compare(notes("project:edward", null).result.category, "not-configured")
   }
   function test_lateAnswersDropped() {
     var pending = [], results = []

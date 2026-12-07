@@ -4,7 +4,7 @@ import Quickshell.Wayland
 import QtQuick
 import qs.Commons
 import qs.Ui
-import "FrankAdapter.js" as FrankAdapter
+import "MeinaAdapter.js" as MeinaAdapter
 import "NoteFormat.js" as NoteFormat
 
 Item {
@@ -32,6 +32,9 @@ Item {
     property int cardHeight: Math.max(1, Math.min(Style.space(600), panel.height - Style.gapsOut * 2))
     property int rowHeight: Math.max(Style.space(38), Style.font.title + Style.spacing.rowPaddingX * 2)
 
+    // The bundled client, run by absolute path: the plugin folder isn't on PATH.
+    readonly property string client: decodeURIComponent(Qt.resolvedUrl("meina-overlay.sh").toString().replace(/^file:\/\//, ""))
+
     property bool budgetExpired: false
     property var closeMark: null
     property string closingId: ""
@@ -52,7 +55,7 @@ Item {
     property var pendingLaunches: ({})
     property bool probing: false
     property var projection: null
-    // Reads start only after the isolated HTTPS-guard probe succeeds.
+    // Reads start only after `meina-overlay.sh check` accepts the saved credential.
     property string readState: "loading"
     property int selectedIndex: 0
     onSelectedIndexChanged: if (root.notesOpen)
@@ -64,16 +67,16 @@ Item {
 
     function describe(category) {
         var messages = {
-            "helper HTTPS guard not verified": "The Frank helper doesn't refuse plain http:// yet. Update it to 2.3.4 or newer with frank-cloud-post.sh skill-update, then press r.",
+            "not-configured": "Meina isn't set up yet. Run meina-overlay.sh setup with a setup link from the Meina dashboard, then press r.",
             "busy": "A close is already in progress.",
             "no-fresh-list": "The list is out of date. Refresh before closing a todo.",
             "not-open-todo": "That todo is no longer open in the latest read.",
             "invalid-id": "That todo has an invalid ID.",
             "invalid-action": "The overlay tried an unsupported action.",
-            "timeout": "Frank didn't respond in time.",
-            "helper": "The Frank helper failed. Check your connection and credentials.",
-            "malformed-response": "Frank sent a response the overlay couldn't read.",
-            "oversized-output": "Frank's response was too large to show.",
+            "timeout": "Meina didn't respond in time.",
+            "helper": "Couldn't reach Meina. Check your connection, and that this agent hasn't been revoked.",
+            "malformed-response": "Meina sent a response the overlay couldn't read.",
+            "oversized-output": "Meina's response was too large to show.",
             "refresh-failed": "The close finished, but the list couldn't be refreshed.",
             "unknown-project": "That project isn't in the current list. Refresh and try again."
         };
@@ -97,7 +100,7 @@ Item {
         root.selectedIndex = Math.min(index, Math.max(0, rows.length - 1));
     }
     function requestClose(todo) {
-        if (!todo || !root.opened || root.readState !== "ready" || FrankAdapter.isClosePending())
+        if (!todo || !root.opened || root.readState !== "ready" || MeinaAdapter.isClosePending())
             return;
         root.notice = "";
         root.confirmTodo = todo;
@@ -120,10 +123,10 @@ Item {
             root.checkTodo(todo.id);
     }
     function checkTodo(id) {
-        if (!root.opened || root.readState !== "ready" || FrankAdapter.isClosePending())
+        if (!root.opened || root.readState !== "ready" || MeinaAdapter.isClosePending())
             return;
         // Rows store validated IDs as strings; the adapter only accepts the integer.
-        var start = FrankAdapter.closeTodo(Number(id), root.dispatch, function (result) {
+        var start = MeinaAdapter.closeTodo(Number(id), root.dispatch, function (result) {
             closeBudget.stop();
             root.closingId = "";
             if (!root.opened)
@@ -144,7 +147,7 @@ Item {
     function close() {
         root.hideNotes();
         root.cancelClose();
-        FrankAdapter.hide();
+        MeinaAdapter.hide();
         root.opened = false;
         root.wantsRead = false;
         keyCatcher.focus = false;
@@ -185,7 +188,7 @@ Item {
             callback(response);
         }
         root.timedOut[action] = false;
-        if (!FrankAdapter.isClosePending())
+        if (!MeinaAdapter.isClosePending())
             closeBudget.stop();
         root.launchPending(action);
     }
@@ -212,7 +215,8 @@ Item {
             return;
         }
         root.pendingCallbacks[action] = done;
-        proc.command = args;
+        // The adapter names the client; run the copy bundled with this plugin.
+        proc.command = args.length ? [root.client].concat(args.slice(1)) : [];
         proc.running = Boolean(args.length);
         root.helper(action).deadline.restart();
     }
@@ -232,10 +236,10 @@ Item {
         closeBudget.stop();
         budgetGrace.stop();
         root.budgetExpired = false;
-        FrankAdapter.timeoutClose();
-        if (!FrankAdapter.isClosePending())
+        MeinaAdapter.timeoutClose();
+        if (!MeinaAdapter.isClosePending())
             root.closingId = "";
-        if (root.opened && !FrankAdapter.isClosePending())
+        if (root.opened && !MeinaAdapter.isClosePending())
             root.showMarks();
     }
     function launchPending(action) {
@@ -253,11 +257,11 @@ Item {
         // The only transport-error path: no raw stderr, tokens, or entry text.
         root.errorCategory = action + ": " + category;
         // Notes failures stay in the notes pane; the todo list is still valid.
-        if (action !== "notes" && !FrankAdapter.isClosePending() && root.opened)
+        if (action !== "notes" && !MeinaAdapter.isClosePending() && root.opened)
             root.readState = category;
     }
     function open(payloadJson) {
-        FrankAdapter.summon();
+        MeinaAdapter.summon();
         root.collapsedProjects = ({});
         root.hideNotes();
         root.notice = "";
@@ -265,10 +269,10 @@ Item {
         root.selectedIndex = 0;
         pointerGate.reset();
         root.opened = true;
-        if (FrankAdapter.isClosePending()) {
+        if (MeinaAdapter.isClosePending()) {
             root.projection = null;
             root.readState = "waiting-for-close";
-            FrankAdapter.queueVisibleRead(root.dispatch, function (result) {
+            MeinaAdapter.queueVisibleRead(root.dispatch, function (result) {
                 if (!root.opened)
                     return;
                 root.setProjection(result.ok ? result : null);
@@ -295,7 +299,7 @@ Item {
         if (!root.projection)
             return [];
         var rows = [];
-        FrankAdapter.groupTodosByProject(root.projection.todos).forEach(function (group) {
+        MeinaAdapter.groupTodosByProject(root.projection.todos).forEach(function (group) {
             var collapsed = root.collapsedProjects[group.key] === true;
             rows.push({
                 kind: "project",
@@ -383,12 +387,12 @@ Item {
         todoList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
     }
     function refresh() {
-        if (FrankAdapter.isClosePending())
+        if (MeinaAdapter.isClosePending())
             return;
         root.notice = "";
-        // A failed guard probe is retried here, so updating the helper
+        // A failed setup check is retried here, so running setup
         // takes effect without restarting the shell.
-        if (!FrankAdapter.isGuardVerified() && !root.probing) {
+        if (!MeinaAdapter.isGuardVerified() && !root.probing) {
             if (!root.startProbe())
                 return;
         }
@@ -406,7 +410,7 @@ Item {
         root.notesState = root.notesOpen ? "loading" : "";
         root.projection = null;
         root.readState = "loading";
-        FrankAdapter.load(root.dispatch, function (result) {
+        MeinaAdapter.load(root.dispatch, function (result) {
             if (!root.opened)
                 return;
             if (!result.ok) {
@@ -424,11 +428,10 @@ Item {
     function startProbe() {
         if (statusProc.running || root.pendingCallbacks["status-view"])
             return false;
-        // The probe script creates a temporary HOME/XDG tree, clears inherited
-        // Frank variables and inserts a fake curl ahead of all real clients.
-        FrankAdapter.resetGuard();
+        // Checks the saved credential without any network call.
+        MeinaAdapter.resetGuard();
         root.probing = true;
-        statusProc.command = [Qt.resolvedUrl("FrankGuardProbe.sh").toString().replace(/^file:\/\//, "")];
+        statusProc.command = [root.client, "check"];
         statusProc.running = Boolean(statusProc.command.length);
         statusDeadline.restart();
         return true;
@@ -470,7 +473,7 @@ Item {
         root.notesResult = null;
         root.notesState = "loading";
         notesScroll.contentY = 0;
-        FrankAdapter.loadNotes(key, root.dispatch, function (result) {
+        MeinaAdapter.loadNotes(key, root.dispatch, function (result) {
             if (!root.opened || !root.notesOpen || root.notesKey !== key)
                 return;
             root.notesResult = result.ok ? result : null;
@@ -501,7 +504,7 @@ Item {
         signalProc.running = true;
     }
     function showMarks() {
-        var all = FrankAdapter.closeMarks();
+        var all = MeinaAdapter.closeMarks();
         root.closeMark = all.length ? all[all.length - 1] : null;
         root.unknownMarks = all.filter(function (mark) {
             return mark.outcome === "unknown" && mark !== root.closeMark;
@@ -533,13 +536,13 @@ Item {
         referenceItem: card
     }
 
-    // Keeping helper processes children of the overlay runs them inside the
+    // Keeping meina-overlay.sh processes children of the overlay runs them inside the
     // existing shell.
     // Only fixed argv actions are declared; no shell command strings or token I/O.
     Process {
         id: statusProc
 
-        command: ["frank-cloud-post.sh", "status-view"]
+        command: ["meina-overlay.sh", "status-view"]
         running: false
 
         stdout: StdioCollector {
@@ -550,7 +553,7 @@ Item {
             if (root.probing) {
                 statusDeadline.stop();
                 root.probing = false;
-                FrankAdapter.setGuardProbeResult(exitCode);
+                MeinaAdapter.setGuardProbeResult(exitCode);
                 if (root.opened && root.wantsRead)
                     root.loadNow();
                 Qt.callLater(function () {
@@ -565,7 +568,7 @@ Item {
     Process {
         id: openProc
 
-        command: ["frank-cloud-post.sh", "open"]
+        command: ["meina-overlay.sh", "open"]
         running: false
 
         stdout: StdioCollector {
@@ -582,7 +585,7 @@ Item {
         id: closeProc
 
         // Adapter supplies a validated, canonical ID before this is started.
-        command: ["frank-cloud-post.sh", "close"]
+        command: ["meina-overlay.sh", "close"]
         running: false
 
         stdout: StdioCollector {
@@ -597,7 +600,7 @@ Item {
         id: notesProc
 
         // Read-only note list; the adapter supplies the validated project filter.
-        command: ["frank-cloud-post.sh", "list"]
+        command: ["meina-overlay.sh", "notes"]
         running: false
 
         stdout: StdioCollector {
@@ -633,8 +636,8 @@ Item {
             if (root.probing) {
                 statusProc.running = false;
                 root.probing = false;
-                FrankAdapter.setGuardProbeResult(-1);
-                root.onError("guard", "helper HTTPS guard not verified");
+                MeinaAdapter.setGuardProbeResult(-1);
+                root.onError("setup", "not-configured");
                 if (root.opened && root.wantsRead)
                     root.loadNow();
             } else
@@ -705,7 +708,7 @@ Item {
 
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "nmorton-frank"
+        WlrLayershell.namespace: "nmorton-meina"
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         visible: root.opened
@@ -817,7 +820,7 @@ Item {
                     cornerRadius: root.cornerRadius
                     fontFamily: root.fontFamily
                     foreground: root.foreground
-                    message: root.confirmTodo ? "Close “" + root.confirmTodo.text + "” in Frank? It is recorded under the agent credential." : ""
+                    message: root.confirmTodo ? "Close “" + root.confirmTodo.text + "” in Meina? It is recorded under the agent credential." : ""
                     opened: root.confirmOpen
                     scrim: root.scrim
                     selectedBackground: root.selectedBackground
@@ -854,7 +857,7 @@ Item {
                             font.family: root.fontFamily
                             font.pixelSize: Style.font.display
                             font.weight: Font.Bold
-                            text: "Frank"
+                            text: "Meina"
                             textFormat: Text.PlainText
                         }
                         Text {
@@ -1080,7 +1083,7 @@ Item {
                             font.pixelSize: Style.font.title
                             horizontalAlignment: Text.AlignHCenter
                             opacity: 0.7
-                            text: root.readState === "empty" ? "No open todos" : root.readState === "loading" ? "Loading Frank…" : root.readState === "waiting-for-close" ? "Waiting for the pending close to finish…" : root.readState === "closing" ? "Closing todo…" : root.describe(root.readState)
+                            text: root.readState === "empty" ? "No open todos" : root.readState === "loading" ? "Loading Meina…" : root.readState === "waiting-for-close" ? "Waiting for the pending close to finish…" : root.readState === "closing" ? "Closing todo…" : root.describe(root.readState)
                             textFormat: Text.PlainText
                             width: parent.width
                             wrapMode: Text.WordWrap
@@ -1326,7 +1329,7 @@ Item {
                         color: root.muted
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.bodySmall
-                        text: root.projection && root.projection.todosTruncated ? "Frank's page is truncated. Showing the first " + root.projection.todos.length + " open todos." : ""
+                        text: root.projection && root.projection.todosTruncated ? "Meina's page is truncated. Showing the first " + root.projection.todos.length + " open todos." : ""
                         textFormat: Text.PlainText
                         visible: text.length > 0
                         width: parent.width
@@ -1336,7 +1339,7 @@ Item {
                         color: root.closeMark && root.closeMark.outcome !== "confirmed" ? root.foreground : root.muted
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.bodySmall
-                        text: root.closeMark ? "Todo #" + root.closeMark.id + " — " + (root.closeMark.outcome === "confirmed" ? "Confirmed closed" : root.closeMark.outcome === "confirmed-refresh-failed" ? "Close confirmed; refresh failed" : root.closeMark.outcome === "still-open" ? "Still open in latest read" : "Outcome unknown; check Frank's dashboard/agent view") + ". " + root.closeMark.evidence.command + " #" + root.closeMark.evidence.target + ", HTTP status " + root.closeMark.evidence.httpStatus + ", " + root.closeMark.evidence.timestamp : ""
+                        text: root.closeMark ? "Todo #" + root.closeMark.id + " — " + (root.closeMark.outcome === "confirmed" ? "Confirmed closed" : root.closeMark.outcome === "confirmed-refresh-failed" ? "Close confirmed; refresh failed" : root.closeMark.outcome === "still-open" ? "Still open in latest read" : "Outcome unknown; check Meina's dashboard") + ". " + root.closeMark.evidence.command + " #" + root.closeMark.evidence.target + ", HTTP status " + root.closeMark.evidence.httpStatus + ", " + root.closeMark.evidence.timestamp : ""
                         textFormat: Text.PlainText
                         visible: root.closeMark !== null
                         width: parent.width
@@ -1347,7 +1350,7 @@ Item {
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.bodySmall
                         text: root.unknownMarks.map(function (mark) {
-                            return "Outcome unknown for todo #" + mark.id + "; recheck in Frank's dashboard/agent view. Evidence: " + mark.evidence.command + " #" + mark.evidence.target + ", HTTP status " + mark.evidence.httpStatus + ", " + mark.evidence.timestamp;
+                            return "Outcome unknown for todo #" + mark.id + "; recheck in Meina's dashboard. Evidence: " + mark.evidence.command + " #" + mark.evidence.target + ", HTTP status " + mark.evidence.httpStatus + ", " + mark.evidence.timestamp;
                         }).join("\n")
                         textFormat: Text.PlainText
                         visible: root.unknownMarks.length > 0
@@ -1372,7 +1375,7 @@ Item {
                                 elide: Text.ElideRight
                                 font.family: root.fontFamily
                                 font.pixelSize: Style.font.caption
-                                text: root.readState === "closing" ? "Closing todo; reconciling with Frank…" : root.readState === "waiting-for-close" ? "Close pending; waiting for a fresh Frank read…" : "↑↓ select · ↵ close todo · " + (root.notesOpen ? "⇧↑↓ scroll notes · ← hide notes" : "→ notes") + " · z fold · r refresh · esc " + (root.notesOpen ? "back" : "dismiss")
+                                text: root.readState === "closing" ? "Closing todo; reconciling with Meina…" : root.readState === "waiting-for-close" ? "Close pending; waiting for a fresh Meina read…" : "↑↓ select · ↵ close todo · " + (root.notesOpen ? "⇧↑↓ scroll notes · ← hide notes" : "→ notes") + " · z fold · r refresh · esc " + (root.notesOpen ? "back" : "dismiss")
                                 textFormat: Text.PlainText
                                 width: parent.width
                             }
@@ -1381,7 +1384,7 @@ Item {
                                 elide: Text.ElideRight
                                 font.family: root.fontFamily
                                 font.pixelSize: Style.font.caption
-                                text: "Closed in Frank — recorded under the agent credential."
+                                text: "Closed in Meina — recorded under the agent credential."
                                 textFormat: Text.PlainText
                                 width: parent.width
                             }

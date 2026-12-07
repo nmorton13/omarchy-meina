@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
-import "../FrankAdapter.js" as Adapter
+import "../MeinaAdapter.js" as Adapter
 
 TestCase {
-  name: "FrankAdapter"
+  name: "MeinaAdapter"
   when: true
   function entry(id, type, state) {
     return { id: id, type: type, status: state || "open", text: "synthetic todo text",
@@ -26,7 +26,7 @@ TestCase {
     var result
     Adapter.load(function (action, argv, cb) {
       verify(action === "status-view" || action === "open")
-      compare(argv[0], "frank-cloud-post.sh")
+      compare(argv[0], "meina-overlay.sh")
       compare(argv[1], action)
       cb(failure && failure.action === action ? failure.response : output(action === "open" ? p : s))
     }, function (r) { result = r })
@@ -39,11 +39,11 @@ TestCase {
   function init() { Adapter.resetGuard(); Adapter.summon() }
   function test_guardFailClosed() {
     var called = false
-    Adapter.load(function () { called = true }, function (r) { compare(r.category, "helper HTTPS guard not verified") })
+    Adapter.load(function () { called = true }, function (r) { compare(r.category, "not-configured") })
     verify(!called)
     verify(!Adapter.setGuardProbeResult(1))
     verify(!Adapter.setGuardProbeResult(-1))
-    compare(Adapter.guardState(), "helper HTTPS guard not verified")
+    compare(Adapter.guardState(), "not-configured")
   }
   function test_validAndTruncated() {
     Adapter.setGuardProbeResult(0)
@@ -108,7 +108,7 @@ TestCase {
     Adapter.load(function () { fail("refresh must not dispatch during close") },
       function (r) { compare(r.category, "busy") })
     compare(calls.length, 1)
-    compare(calls[0].join(" "), "frank-cloud-post.sh close 3")
+    compare(calls[0].join(" "), "meina-overlay.sh close 3")
     callbacks.close(closeResponse)
     compare(calls.length, 3)
     compare(calls[1][1], "status-view")

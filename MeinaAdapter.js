@@ -1,4 +1,4 @@
-// In-memory read model. Only fixed helper actions are exposed to the QML host.
+// In-memory read model. Only fixed meina-overlay.sh actions are exposed to the QML host.
 var generation = 0;
 var closePending = false;
 var currentProjection = null;
@@ -11,7 +11,6 @@ var guardVerified = false;
 var guardFailed = false;
 var MAX_OUTPUT = 524288;
 var MAX_ID = 9007199254740991;
-var NOTES_LIMIT = 50;
 var MAX_PROJECT = 200;
 var notesCache = {}; // Per-summon read cache keyed by project group key.
 var notesSerial = 0;
@@ -43,11 +42,11 @@ function isGuardVerified() {
     return guardVerified;
 }
 function guardState() {
-    return guardVerified ? "verified" : "helper HTTPS guard not verified";
+    return guardVerified ? "verified" : "not-configured";
 }
 function setGuardProbeResult(exitCode) {
-    // The isolated probe returns zero only after observing a nonzero helper exit
-    // with no fake-curl invocation. Never infer verification from helper stderr.
+    // `meina-overlay.sh check` exits zero only when the saved credential is
+    // private, well-formed and points at https:// (no network call).
     guardVerified = exitCode === 0;
     guardFailed = !guardVerified;
     return guardVerified;
@@ -210,17 +209,17 @@ function argv(action, id) {
         return null;
     if (action === "close") {
         var canonical = canonicalId(id);
-        return canonical === null ? null : ["frank-cloud-post.sh", action, canonical];
+        return canonical === null ? null : ["meina-overlay.sh", action, canonical];
     }
     if (action === "notes") {
         // Read-only list; `id` is a project name already taken from a validated read.
         if (id === null)
-            return ["frank-cloud-post.sh", "list", "--type", "note", "--limit", String(NOTES_LIMIT)];
+            return ["meina-overlay.sh", "notes"];
         if (!string(id) || !id.length || id.length > MAX_PROJECT || /[\u0000-\u001f\u007f]/.test(id))
             return null;
-        return ["frank-cloud-post.sh", "list", "--type", "note", "--project", id, "--limit", String(NOTES_LIMIT)];
+        return ["meina-overlay.sh", "notes", "--project", id];
     }
-    return ["frank-cloud-post.sh", action];
+    return ["meina-overlay.sh", action];
 }
 // dispatch(action, argv, callback) is supplied by the Process-owning QML host.
 function load(dispatch, done) {
@@ -228,7 +227,7 @@ function load(dispatch, done) {
     var serial = ++readSerial;
     currentProjection = null;
     if (!guardVerified) {
-        done(error("helper HTTPS guard not verified"));
+        done(error("not-configured"));
         return;
     }
     if (closePending) {
@@ -354,7 +353,7 @@ function closeTodo(id, dispatch, done) {
     if (canonical === null)
         return error("invalid-id");
     if (!guardVerified)
-        return error("helper HTTPS guard not verified");
+        return error("not-configured");
     if (!currentProjection || !isCurrent(currentProjection.generation || generation))
         return error("no-fresh-list");
     var todo = currentProjection.todos.filter(function (row) {
@@ -375,7 +374,7 @@ function closeTodo(id, dispatch, done) {
         evidence: {
             command: "close",
             target: canonical,
-            httpStatus: "unavailable (helper does not emit HTTP status)",
+            httpStatus: "not reported",
             timestamp: new Date().toISOString(),
             validated: false
         }
@@ -451,7 +450,7 @@ function loadNotes(key, dispatch, done) {
     var request = generation;
     var serial = ++notesSerial;
     if (!guardVerified) {
-        done(error("helper HTTPS guard not verified"));
+        done(error("not-configured"));
         return;
     }
     if (closePending) {

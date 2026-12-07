@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
-import "../FrankAdapter.js" as Adapter
+import "../MeinaAdapter.js" as Adapter
 
 TestCase {
-  name: "FrankAdapterMarks"
+  name: "MeinaAdapterMarks"
   when: true
   function entry(id, type, state) {
     return { id: id, type: type, status: state || "open", text: "synthetic todo text",
@@ -74,7 +74,7 @@ TestCase {
       if (action === "close") { argv = args; cb(output({ entry: entry(70, "todo", "closed") })) }
       else cb(output(action === "open" ? page([]) : status()))
     }, function (r) { result = r }).ok)
-    compare(argv.join(" "), "frank-cloud-post.sh close 70")
+    compare(argv.join(" "), "meina-overlay.sh close 70")
     compare(result.mark.outcome, "confirmed")
   }
 }

@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
-import "../FrankAdapter.js" as FrankAdapter
+import "../MeinaAdapter.js" as MeinaAdapter
 
 TestCase {
-    name: "FrankOverlayShell"
+    name: "MeinaOverlayShell"
     when: true
 
     function projectFile(name) {
@@ -17,17 +17,17 @@ TestCase {
     function test_manifest() {
         var manifest = JSON.parse(projectFile("manifest.json"));
         compare(manifest.schemaVersion, 1);
-        compare(manifest.id, "nmorton.frank");
+        compare(manifest.id, "nmorton.meina");
         compare(manifest.keepLoaded, true);
         compare(manifest.kinds.length, 1);
         compare(manifest.kinds[0], "overlay");
-        compare(manifest.entryPoints.overlay, "Frank.qml");
+        compare(manifest.entryPoints.overlay, "Meina.qml");
         verify(projectFile(manifest.entryPoints.overlay).length > 0);
         compare(manifest.hotkeys, undefined);
     }
 
     function test_entryPointsAndNativeTheme() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         verify(/function open\(payloadJson\)/.test(source));
         verify(/function close\(\)/.test(source));
         verify(/function toggle\(\)/.test(source));
@@ -50,9 +50,9 @@ TestCase {
     }
 
     function test_truncationBelongsToOpenTodoPage() {
-        FrankAdapter.resetGuard();
-        FrankAdapter.summon();
-        FrankAdapter.setGuardProbeResult(0);
+        MeinaAdapter.resetGuard();
+        MeinaAdapter.summon();
+        MeinaAdapter.setGuardProbeResult(0);
         function entry(id, project) {
             return {
                 id: id,
@@ -75,7 +75,7 @@ TestCase {
             };
         }
         var result;
-        FrankAdapter.load(function (action, argv, callback) {
+        MeinaAdapter.load(function (action, argv, callback) {
             callback(action === "status-view" ? {
                 exitCode: 0,
                 stdout: JSON.stringify({
@@ -102,7 +102,7 @@ TestCase {
     }
 
     function test_groupTodosByProject() {
-        var groups = FrankAdapter.groupTodosByProject([
+        var groups = MeinaAdapter.groupTodosByProject([
             {
                 id: "1",
                 project: "Alpha"
@@ -130,14 +130,14 @@ TestCase {
     }
 
     function test_layoutAndGrouping() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         var card = source.indexOf("id: card");
         var list = source.indexOf("id: todoList");
         var footer = source.indexOf("id: fixedFooter");
         var dismiss = source.indexOf("id: dismissButton");
         verify(card >= 0 && list > card && footer > list && dismiss > footer);
         verify(/clip:\s*true/.test(source));
-        verify(/FrankAdapter\.groupTodosByProject/.test(source));
+        verify(/MeinaAdapter\.groupTodosByProject/.test(source));
         verify(/function groupedTodoRows\(\)/.test(source));
         verify(/modelData\.collapsed \? "▸" : "▾"/.test(source));
         verify(/function toggleProject\(key\)/.test(source));
@@ -146,7 +146,7 @@ TestCase {
     }
 
     function test_keyboardAndPointerShareOneCursor() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         verify(/PointerMoveGate\s*\{/.test(source));
         verify(/root\.selectFromPointer\(row\.index, row, mouse\)/.test(source));
         verify(/color: hasCursor \? root\.selectedBackground : "transparent"/.test(source));
@@ -158,12 +158,12 @@ TestCase {
     }
 
     function test_closeIsConfirmedAndFailuresAreVisible() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         verify(/ConfirmDialog\s*\{/.test(source));
         verify(/closeConfirm\.handleKey\(event\)/.test(source));
         verify(/onConfirmed: root\.confirmClose\(\)/.test(source));
         verify(/root\.checkTodo\(todo\.id\)/.test(source));
-        verify(/FrankAdapter\.closeTodo\(Number\(id\), root\.dispatch/.test(source));
+        verify(/MeinaAdapter\.closeTodo\(Number\(id\), root\.dispatch/.test(source));
         // Pointer and keyboard both route through the confirmation, never straight to a write.
         verify(!/onClicked:[^}]*checkTodo/.test(source));
         verify(/root\.notice = root\.describe\(start\.category\)/.test(source));
@@ -172,16 +172,16 @@ TestCase {
     }
 
     function test_notesPaneExpandsCard() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         verify(/property int cardWidth: root\.notesOpen \? root\.notesCardWidth : root\.listCardWidth/.test(source));
         verify(/Behavior on width \{/.test(source));
         verify(/id: notesArea/.test(source));
-        verify(/FrankAdapter\.loadNotes\(key, root\.dispatch/.test(source));
+        verify(/MeinaAdapter\.loadNotes\(key, root\.dispatch/.test(source));
         // The todo column keeps its width while the card grows.
         verify(/width: Math\.min\(parent\.width, root\.listCardWidth - card\.contentLeftInset - card\.contentRightInset\)/.test(source));
         // Esc hides notes before dismissing; notes errors never replace the list state.
         verify(/if \(root\.notesOpen\)\s*root\.hideNotes\(\);\s*else\s*root\.close\(\);/.test(source));
-        verify(/action !== "notes" && !FrankAdapter\.isClosePending\(\)/.test(source));
+        verify(/action !== "notes" && !MeinaAdapter\.isClosePending\(\)/.test(source));
         verify(/onSelectedIndexChanged: if \(root\.notesOpen\)/.test(source));
         verify(/root\.scrollNotes\(/.test(source));
         // Notes render only through the escaping formatter; no rich text or Markdown engines.
@@ -191,41 +191,44 @@ TestCase {
     }
 
     function test_guardProbeRetriesOnRefresh() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         verify(/Component\.onCompleted: root\.startProbe\(\)/.test(source));
-        verify(/!FrankAdapter\.isGuardVerified\(\) && !root\.probing/.test(source));
+        verify(/!MeinaAdapter\.isGuardVerified\(\) && !root\.probing/.test(source));
         // A probe completion loads directly, so a failed probe cannot re-probe in a loop.
         verify(/root\.wantsRead\)\s*root\.loadNow\(\)/.test(source));
     }
 
     function test_processDeclarations() {
-        var source = projectFile("Frank.qml");
+        var source = projectFile("Meina.qml");
         var actions = ["status-view", "open", "close"];
         // One read-only notes list plus the signal sender for bounded termination.
         compare((source.match(/Process\s*\{/g) || []).length, actions.length + 2);
         compare((source.match(/stdout:\s*StdioCollector\s*\{\s*waitForEnd:\s*true\s*\}/g) || []).length, actions.length + 1);
-        verify(source.indexOf('command: ["frank-cloud-post.sh", "list"]') >= 0);
+        verify(source.indexOf('command: ["meina-overlay.sh", "notes"]') >= 0);
         for (var i = 0; i < actions.length; i++)
-            verify(source.indexOf('command: ["frank-cloud-post.sh", "' + actions[i] + '"]') >= 0);
+            verify(source.indexOf('command: ["meina-overlay.sh", "' + actions[i] + '"]') >= 0);
         verify(!/(?:statusProc|openProc|closeProc)\.running\s*=\s*true/.test(source));
         verify(!/execDetached\(/.test(source));
         verify(!/\.exec\(/.test(source));
         verify(/closeProc\.running = Boolean\(args\.length\)/.test(source) === false); // fixed-action dispatch, never string commands
         verify(/proc\.running = Boolean\(args\.length\)/.test(source));
+        // Commands always run the bundled client, never a PATH lookup.
+        verify(/proc\.command = args\.length \? \[root\.client\]\.concat\(args\.slice\(1\)\) : \[\]/.test(source));
+        verify(/statusProc\.command = \[root\.client, "check"\]/.test(source));
         verify(/root\.signalChild\(proc, "-TERM"\)/.test(source));
         verify(/root\.signalChild\(proc, "-KILL"\)/.test(source));
     }
     function test_explicitActionAndDisclosure() {
-        var source = projectFile("Frank.qml");
-        verify(source.indexOf("Closed in Frank — recorded under the agent credential.") >= 0);
+        var source = projectFile("Meina.qml");
+        verify(source.indexOf("Closed in Meina — recorded under the agent credential.") >= 0);
         verify(/root\.requestClose\(row\.todo\)/.test(source));
         verify(/root\.readState !== "ready"/.test(source));
-        verify(/FrankAdapter\.queueVisibleRead/.test(source));
+        verify(/MeinaAdapter\.queueVisibleRead/.test(source));
         verify(/text: "Refresh"/.test(source));
         verify(/model: root\.displayRows/.test(source)); // pending row remains until reconcile
         verify(/function checkTodo\(id\)/.test(source));
         verify(!/function (?:open|refresh|close|toggle)\([^)]*\)\s*\{[^}]*checkTodo/.test(source));
-        verify(/dashboard\/agent view/.test(source));
+        verify(/Meina's dashboard/.test(source));
         verify(/root\.closeMark\.evidence\.httpStatus/.test(source));
         verify(/root\.closeMark\.evidence\.timestamp/.test(source));
         verify(/function onError\(action, category\)/.test(source));
