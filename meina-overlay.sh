@@ -70,7 +70,7 @@ setup() {
     die "expected a Meina setup link like https://meina.example/a/..."
   origin="${BASH_REMATCH[1]}"
   [[ ! -e "$config" ]] || die "$config already exists; remove it first to replace it"
-  body="$(curl -fsS --proto =https --max-time 20 -H 'Accept: application/json' "$link")" ||
+  body="$(curl -fsS --proto =https --max-time 20 -H 'Accept: application/json' "$link" </dev/null)" ||
     die "couldn't redeem the setup link (links work once and expire after an hour)"
   base="$(jq -er '.base | strings' <<<"$body" 2>/dev/null)" || die "unexpected setup response"
   workspace="$(jq -er '.workspaceId | strings' <<<"$body" 2>/dev/null)" || die "unexpected setup response"

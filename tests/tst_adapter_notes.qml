@@ -54,9 +54,9 @@ TestCase {
   function test_projectNameIsOneArgument() {
     // A project named like a flag stays the --project value, never a new option.
     var r = notes("project:--limit", output({ entries: [], truncated: false }))
-    compare(r.argv.length, 8)
-    compare(r.argv[4], "--project")
-    compare(r.argv[5], "--limit")
+    compare(r.argv.length, 4)
+    compare(r.argv[2], "--project")
+    compare(r.argv[3], "--limit")
   }
   function test_unassignedFiltersClientSide() {
     var r = notes("unassigned", output({ entries: [

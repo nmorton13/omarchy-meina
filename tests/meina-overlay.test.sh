@@ -66,6 +66,8 @@ grep -qx 'https://meina.example/v1/workspaces/wsp_1234/entries?type=note&limit=5
 "$client" notes >/dev/null
 grep -qx 'https://meina.example/v1/workspaces/wsp_1234/entries?type=note&limit=50' "$sandbox/argv" || fail "notes URL"; ok
 expect_fail "$client" notes extra
+"$client" notes --project --limit >/dev/null # a flag-like project name stays a value
+grep -qx 'https://meina.example/v1/workspaces/wsp_1234/entries?type=note&limit=50&project=--limit' "$sandbox/argv" || fail "flag-like project"; ok
 
 # close: PATCH with an idempotency key; ids are validated before any request.
 "$client" close 42 >/dev/null
